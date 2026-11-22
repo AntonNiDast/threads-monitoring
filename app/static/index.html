@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threads Monitor</title>
+<style>
+:root{
+  --bg:#0e1014; --panel:#161922; --panel2:#1d2130; --border:#262b3d;
+  --text:#e8eaf2; --muted:#8b91a7; --accent:#7c6cf0; --accent2:#5a4bd1;
+  --pos:#2ecc71; --neg:#e74c3c; --neu:#95a5a6; --warn:#f39c12;
+  --radius:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+button{cursor:pointer;font:inherit;border:none;border-radius:8px;padding:8px 14px;background:var(--accent);color:#fff;transition:.15s}
+button:hover{background:var(--accent2)}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);color:var(--accent)}
+button.danger{background:transparent;border:1px solid var(--border);color:var(--neg)}
+button.danger:hover{border-color:var(--neg)}
+button.sm{padding:4px 10px;font-size:12px}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{font:inherit;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;outline:none;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+input[type=checkbox]{width:auto;accent-color:var(--accent)}
+label{font-size:12px;color:var(--muted);display:block;margin:10px 0 4px}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+tr:hover td{background:rgba(124,108,240,.04)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+.card h3{font-size:15px;margin-bottom:12px}
+.chip{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:600;border:1px solid var(--border);color:var(--muted);margin:1px 2px}
+.chip.pos{color:var(--pos);border-color:rgba(46,204,113,.4)}
+.chip.neg{color:var(--neg);border-color:rgba(231,76,60,.4)}
+.chip.neu{color:var(--neu)}
+.chip.acc{color:var(--accent);border-color:rgba(124,108,240,.45)}
+.chip.warn{color:var(--warn);border-color:rgba(243,156,18,.4)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+.stat .v{font-size:26px;font-weight:700;margin-top:4px}
+.stat .l{font-size:12px;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.relbar{height:6px;border-radius:3px;background:var(--panel2);width:90px;overflow:hidden}
+.relbar i{display:block;height:100%;background:var(--accent)}
+.avatar{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff;flex:none;font-size:14px}
+/* layout */
+#shell{display:none;min-height:100vh}
+#side{position:fixed;left:0;top:0;bottom:0;width:216px;background:var(--panel);border-right:1px solid var(--border);padding:18px 12px;display:flex;flex-direction:column;gap:2px;z-index:5}
+#side .logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:16px;padding:4px 10px 16px}
+#side .nav{padding:9px 12px;border-radius:9px;color:var(--muted);cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-weight:500}
+#side .nav:hover{background:var(--panel2);color:var(--text)}
+#side .nav.on{background:rgba(124,108,240,.14);color:var(--accent)}
+#side .badge{background:var(--neg);color:#fff;font-size:10px;border-radius:10px;padding:1px 7px;font-weight:700}
+#side .foot{margin-top:auto;padding:10px;font-size:12px;color:var(--muted)}
+#mainwrap{margin-left:216px;padding:22px 26px;max-width:1280px}
+#topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:10px;flex-wrap:wrap}
+#topbar h2{font-size:20px}
+/* login */
+#login{display:none;min-height:100vh;align-items:center;justify-content:center}
+#login .box{width:360px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:32px}
+#login h1{font-size:20px;margin-bottom:4px}
+/* modal */
+#modal{display:none;position:fixed;inset:0;background:rgba(5,6,10,.72);z-index:50;overflow-y:auto;padding:34px 16px}
+#modal .box{max-width:860px;margin:0 auto;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:24px;position:relative}
+#modal .x{position:absolute;top:14px;right:14px;background:var(--panel2);border-radius:8px;padding:4px 11px;color:var(--muted)}
+/* toasts */
+#toasts{position:fixed;right:18px;bottom:18px;z-index:99;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:11px 16px;max-width:340px;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.toast.err{border-color:var(--neg)}
+pre.raw{background:var(--panel2);border-radius:8px;padding:12px;font-size:11px;overflow-x:auto;max-height:340px;white-space:pre-wrap;word-break:break-all}
+details summary{cursor:pointer;color:var(--muted);font-size:12px;margin:6px 0}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:8px;align-items:end}
+.filters label{margin:0 0 3px}
+.post-text{white-space:pre-wrap;word-break:break-word}
+.comment{border-left:2px solid var(--border);padding:8px 12px;margin:8px 0;background:var(--panel2);border-radius:0 8px 8px 0}
+.pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:14px}
+.metric{background:var(--panel2);border-radius:10px;padding:10px 14px;text-align:center}
+.metric .v{font-size:18px;font-weight:700}
+.metric .l{font-size:11px;color:var(--muted)}
+@media(max-width:900px){#side{width:64px}#side .logo span,#side .nav span.txt,#side .foot{display:none}#mainwrap{margin-left:64px;padding:14px}.filters{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="box">
+    <div class="row" style="margin-bottom:14px">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" stroke="#7c6cf0" stroke-width="2"/><path d="M16.5 12a4.5 4.5 0 1 1-1.3-3.2M16.5 8v4h-4" stroke="#7c6cf0" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <h1>Threads Monitor</h1>
+    </div>
+    <p class="muted small" style="margin-bottom:14px">Мониторинг аккаунтов и тем в Threads</p>
+    <label>Логин</label><input id="l-user" value="admin" autocomplete="username">
+    <label>Пароль</label><input id="l-pass" type="password" value="admin123" autocomplete="current-password">
+    <div style="margin-top:18px"><button style="width:100%" onclick="doLogin()">Войти</button></div>
+    <p class="muted small" style="margin-top:14px">Демо-доступ: <b>admin / admin123</b> (администратор)<br>или <b>user / user123</b> (наблюдатель)</p>
+  </div>
+</div>
+
+<div id="shell">
+  <div id="side">
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" stroke="#7c6cf0" stroke-width="2"/><path d="M16.5 12a4.5 4.5 0 1 1-1.3-3.2M16.5 8v4h-4" stroke="#7c6cf0" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Threads Monitor</span>
+    </div>
+    <div class="nav" data-tab="overview" onclick="showTab('overview')"><span class="txt">📊 Обзор</span></div>
+    <div class="nav" data-tab="posts" onclick="showTab('posts')"><span class="txt">📝 Публикации</span></div>
+    <div class="nav" data-tab="topics" onclick="showTab('topics')"><span class="txt">🎯 Темы</span></div>
+    <div class="nav" data-tab="accounts" onclick="showTab('accounts')"><span class="txt">👤 Аккаунты</span><span class="badge" id="b-sugg" style="display:none"></span></div>
+    <div class="nav" data-tab="alerts" onclick="showTab('alerts')"><span class="txt">🔔 Алерты</span><span class="badge" id="b-alerts" style="display:none"></span></div>
+    <div class="nav" data-tab="jobs" onclick="showTab('jobs')"><span class="txt">⚙️ Jobs & Credits</span></div>
+    <div class="nav" data-tab="lexicon" onclick="showTab('lexicon')"><span class="txt">📖 Словарь</span></div>
+    <div class="nav" data-tab="settings" onclick="showTab('settings')" id="nav-settings"><span class="txt">🔧 Настройки</span></div>
+    <div class="foot">
+      <div id="mode-badges" style="margin-bottom:8px"></div>
+      <div id="who"></div>
+      <a href="#" onclick="logout();return false" style="font-size:12px">Выйти</a>
+    </div>
+  </div>
+  <div id="mainwrap">
+    <div id="topbar"><h2 id="tab-title"></h2><div class="row" id="topbar-actions"></div></div>
+    <div id="view"></div>
+  </div>
+</div>
+
+<div id="modal" onclick="if(event.target===this)closeModal()"><div class="box"><button class="x" onclick="closeModal()">✕</button><div id="modal-body"></div></div></div>
+<div id="toasts"></div>
+
+<script>
+/* ================= helpers ================= */
+const S = {token: localStorage.getItem('tm_token'), user: null, tab: 'overview',
+           f: {}, page: 1, topics: [], modalOpen: false};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN = n => n == null ? '—' : Number(n).toLocaleString('ru-RU');
+const fmtD = iso => iso ? new Date(iso).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
+const ago = iso => { if(!iso) return '—'; const s=(Date.now()-new Date(iso))/1000;
+  if(s<60) return 'только что'; if(s<3600) return Math.floor(s/60)+' мин назад';
+  if(s<86400) return Math.floor(s/3600)+' ч назад'; return Math.floor(s/86400)+' дн назад'; };
+const sentChip = s => s ? `<span class="chip ${s==='positive'?'pos':s==='negative'?'neg':'neu'}">${{positive:'позитив',negative:'негатив',neutral:'нейтрально'}[s]||s}</span>` : '<span class="muted">—</span>';
+const modeChip = m => `<span class="chip ${m==='account'?'acc':m==='search'?'warn':''}">${{account:'аккаунт',search:'поиск',related:'связанные'}[m]||m}</span>`;
+const avColor = u => { let h=0; for(const c of String(u||'?')) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h},55%,45%)`; };
+const avatar = u => `<span class="avatar" style="background:${avColor(u)}">${esc((u||'?')[0].toUpperCase())}</span>`;
+
+function toast(msg, ok=true){ const d=document.createElement('div'); d.className='toast'+(ok?'':' err');
+  d.textContent=msg; $('toasts').appendChild(d); setTimeout(()=>d.remove(), 4200); }
+
+async function api(method, path, body){
+  const opt = {method, headers: {'Authorization':'Bearer '+S.token}};
+  if(body !== undefined){ opt.headers['Content-Type']='application/json'; opt.body=JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  if(r.status===401){ logout(); throw new Error('Сессия истекла'); }
+  if(!r.ok){ let m='Ошибка '+r.status; try{ m=(await r.json()).detail||m; }catch(e){} throw new Error(m); }
+  return r.json();
+}
+const GET=p=>api('GET',p), POST=(p,b)=>api('POST',p,b??{}), PATCH=(p,b)=>api('PATCH',p,b), PUT=(p,b)=>api('PUT',p,b), DEL=p=>api('DELETE',p);
+
+function openModal(html){ S.modalOpen=true; $('modal-body').innerHTML=html; $('modal').style.display='block'; }
+function closeModal(){ S.modalOpen=false; $('modal').style.display='none'; }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeModal(); });
+
+function spark(vals, color, w=220, h=46){
+  const v = vals.filter(x=>x!=null); if(v.length<2) return '<span class="muted small">недостаточно данных</span>';
+  const mn=Math.min(...v), mx=Math.max(...v), rg=(mx-mn)||1;
+  const pts=v.map((x,i)=>`${(i/(v.length-1)*w).toFixed(1)},${(h-4-(x-mn)/rg*(h-8)).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" style="display:block"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/></svg>
+          <div class="muted small">${fmtN(mn)} → ${fmtN(mx)}</div>`;
+}
+function bars(data, w=560, h=120){
+  const ent=Object.entries(data); if(!ent.length) return '<span class="muted">нет данных</span>';
+  const mx=Math.max(...ent.map(e=>e[1]),1); const bw=Math.min(46, w/ent.length-8);
+  let x=6, out='';
+  for(const [k,v] of ent){ const bh=Math.max(2, v/mx*(h-34));
+    out+=`<rect x="${x}" y="${h-24-bh}" width="${bw}" height="${bh}" rx="3" fill="#7c6cf0"/>
+          <text x="${x+bw/2}" y="${h-28-bh}" fill="#8b91a7" font-size="10" text-anchor="middle">${v}</text>
+          <text x="${x+bw/2}" y="${h-8}" fill="#8b91a7" font-size="9" text-anchor="middle">${esc(k.slice(5))}</text>`;
+    x+=bw+8; }
+  return `<svg width="${Math.max(w,x)}" height="${h}" style="max-width:100%">${out}</svg>`;
+}
+
+/* ================= auth ================= */
+async function doLogin(){
+  try{
+    const r = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:$('l-user').value,password:$('l-pass').value})});
+    if(!r.ok) throw new Error((await r.json()).detail||'Ошибка входа');
+    const d = await r.json();
+    S.token=d.token; localStorage.setItem('tm_token',d.token); S.user=d;
+    boot();
+  }catch(e){ toast(e.message,false); }
+}
+function logout(){ localStorage.removeItem('tm_token'); S.token=null; S.user=null;
+  $('shell').style.display='none'; $('login').style.display='flex'; }
+async function boot(){
+  if(!S.token){ logout(); return; }
+  try{ S.user = await GET('/api/me'); }catch(e){ return; }
+  $('login').style.display='none'; $('shell').style.display='block';
+  $('who').innerHTML = `<b>${esc(S.user.username)}</b> · ${S.user.role==='admin'?'админ':'наблюдатель'}`;
+  $('nav-settings').style.display = S.user.role==='admin'?'':'none';
+  showTab(S.tab||'overview'); refreshBadges();
+}
+$('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+
+const isAdmin = () => S.user && S.user.role==='admin';
+const TITLES = {overview:'Обзор',posts:'Публикации',topics:'Темы и поисковые фразы',accounts:'Мониторинг аккаунтов',alerts:'Алерты и правила',jobs:'Jobs и расход credits',lexicon:'Словарь тональности',settings:'Настройки'};
+
+async function refreshBadges(){
+  if(!S.token) return;
+  try{
+    const st = await GET('/api/stats');
+    const ba=$('b-alerts'), bs=$('b-sugg');
+    ba.style.display=st.unread_alerts?'':'none'; ba.textContent=st.unread_alerts;
+    bs.style.display=st.pending_suggestions?'':'none'; bs.textContent=st.pending_suggestions;
+    $('mode-badges').innerHTML =
+      `<span class="chip ${st.adapter_mode==='live'?'pos':'warn'}">${st.adapter_mode==='live'?'LIVE API':'DEMO режим'}</span>`+
+      `<span class="chip ${st.llm_enabled?'acc':''}">${st.llm_enabled?'LLM':'эвристика'}</span>`;
+    S.stats = st;
+  }catch(e){}
+}
+
+function showTab(tab){
+  S.tab=tab;
+  document.querySelectorAll('#side .nav').forEach(n=>n.classList.toggle('on',n.dataset.tab===tab));
+  $('tab-title').textContent=TITLES[tab]||tab;
+  $('topbar-actions').innerHTML='';
+  const fn = {overview:renderOverview,posts:renderPosts,topics:renderTopics,accounts:renderAccounts,
+    alerts:renderAlerts,jobs:renderJobs,lexicon:renderLexicon,settings:renderSettings}[tab];
+  Promise.resolve().then(fn).catch(e=>{ $('view').innerHTML=`<div class="card muted">Ошибка загрузки: ${esc(e.message)}</div>`; });
+}
+setInterval(()=>{ if(S.token && !S.modalOpen && ['overview','posts','alerts','jobs'].includes(S.tab)) showTab(S.tab); refreshBadges(); }, 20000);
+
+/* ================= overview ================= */
+async function renderOverview(){
+  const st = await GET('/api/stats'); S.stats=st;
+  const cr = await GET('/api/credits/summary?days=14');
+  const stat=(l,v,extra='')=>`<div class="stat"><div class="l">${l}</div><div class="v">${v}</div>${extra}</div>`;
+  $('view').innerHTML = `
+  ${st.adapter_mode==='mock'?`<div class="card" style="border-color:rgba(243,156,18,.4)"><b>DEMO режим.</b> <span class="muted">Данные синтетические (mock-адаптер в схеме ScrapeCreators) вокруг вымышленного бренда «Квант Банк». Новые посты появляются каждые ~2 минуты, метрики растут. Подключите реальный API в Настройках.</span></div>`:''}
+  <div class="grid g4">
+    ${stat('Публикаций всего',fmtN(st.total_posts),`<div class="muted small">+${fmtN(st.new_today)} сегодня</div>`)}
+    ${stat('Релевантных',fmtN(st.relevant))}
+    ${stat('Негативных',fmtN(st.negative))}
+    ${stat('Непрочитанных алертов',fmtN(st.unread_alerts))}
+    ${stat('Credits сегодня',fmtN(st.credits_today),`<div class="muted small">лимит ${fmtN(cr.daily_limit)}/день</div>`)}
+    ${stat('Активных аккаунтов',fmtN(st.active_accounts))}
+    ${stat('Активных тем',fmtN(st.active_topics))}
+    ${stat('Предложений авторов',fmtN(st.pending_suggestions))}
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h3>Расход credits за 14 дней</h3>${bars(cr.by_day)}
+      <div class="muted small" style="margin-top:6px">Всего: ${fmtN(cr.total)} · Остаток у провайдера: ${fmtN(cr.credits_remaining)}</div></div>
+    <div class="card"><h3>Последние jobs</h3>
+      <table><tr><th>Тип</th><th>Статус</th><th>Новых</th><th>Credits</th><th>Когда</th></tr>
+      ${st.last_jobs.map(j=>`<tr><td>${j.type}</td><td>${jobStatus(j)}</td><td>${j.items_new}</td><td>${j.credits_used}</td><td class="muted small">${ago(j.started_at)}</td></tr>`).join('')||'<tr><td colspan=5 class="muted">пока нет</td></tr>'}</table>
+      ${isAdmin()?`<div class="row" style="margin-top:12px">
+        <button class="sm ghost" onclick="runJob('monitor')">▶ Мониторинг</button>
+        <button class="sm ghost" onclick="runJob('search')">▶ Поиск</button>
+        <button class="sm ghost" onclick="runJob('expand')">▶ Связанные</button>
+        <button class="sm ghost" onclick="runJob('metrics')">▶ Метрики</button></div>`:''}
+    </div>
+  </div>`;
+}
+const jobStatus = j => j.status==='done'?'<span class="chip pos">done</span>':j.status==='error'?`<span class="chip neg" title="${esc(j.error||'')}">error</span>`:'<span class="chip warn">running</span>';
+async function runJob(type){ try{ await POST('/api/jobs/run',{type}); toast('Job «'+type+'» поставлен в очередь'); setTimeout(()=>{if(S.tab==='jobs'||S.tab==='overview')showTab(S.tab)},2500);}catch(e){toast(e.message,false)} }
+
+/* ================= posts ================= */
+async function renderPosts(){
+  const topics = await GET('/api/topics'); S.topics=topics;
+  const f=S.f;
+  $('topbar-actions').innerHTML=`<button class="ghost sm" onclick="exportCsv()">⬇ CSV</button>`;
+  $('view').innerHTML=`
+  <div class="card">
+    <div class="filters">
+      <div><label>Поиск по тексту</label><input id="f-q" value="${esc(f.q||'')}" placeholder="слово или фраза…" onkeydown="if(event.key==='Enter')applyFilters()"></div>
+      <div><label>Тема</label><select id="f-topic" onchange="applyFilters()"><option value="">все</option>${topics.map(t=>`<option value="${t.id}" ${f.topic_id==t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+      <div><label>Режим</label><select id="f-mode" onchange="applyFilters()"><option value="">все</option>${['account','search','related'].map(m=>`<option value="${m}" ${f.mode===m?'selected':''}>${{account:'аккаунт',search:'поиск',related:'связанные'}[m]}</option>`).join('')}</select></div>
+      <div><label>Тональность</label><select id="f-sent" onchange="applyFilters()"><option value="">все</option>${['positive','neutral','negative'].map(s=>`<option value="${s}" ${f.sentiment===s?'selected':''}>${{positive:'позитив',neutral:'нейтрально',negative:'негатив'}[s]}</option>`).join('')}</select></div>
+      <div><label>Сортировка</label><select id="f-sort" onchange="applyFilters()">${[['new','сначала новые'],['taken','по дате поста'],['likes','по лайкам'],['relevance','по релевантности']].map(([v,l])=>`<option value="${v}" ${(f.sort||'new')===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div><label style="visibility:hidden">.</label><button class="ghost" onclick="applyFilters()">Найти</button></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="row" style="margin:0"><input type="checkbox" id="f-rel" ${f.relevant_only?'checked':''} onchange="applyFilters()"> только релевантные</label>
+      <span class="muted small">мин. relevance:</span><input id="f-relmin" style="width:80px" value="${esc(f.relevance_min||'')}" placeholder="0.6" onchange="applyFilters()">
+      <span class="muted small">автор:</span><input id="f-acc" style="width:140px" value="${esc(f.account||'')}" placeholder="username" onchange="applyFilters()">
+    </div>
+  </div>
+  <div id="posts-list"><p class="muted">Загрузка…</p></div>`;
+  loadPosts(S.page);
+}
+function applyFilters(){
+  S.f={q:$('f-q').value,topic_id:$('f-topic').value,mode:$('f-mode').value,sentiment:$('f-sent').value,
+       sort:$('f-sort').value,relevant_only:$('f-rel').checked?1:'',relevance_min:$('f-relmin').value,account:$('f-acc').value};
+  S.page=1; loadPosts(1);
+}
+function postsQS(){ const p=new URLSearchParams(); for(const[k,v]of Object.entries(S.f)) if(v)p.set(k,v); return p; }
+function exportCsv(){ const qs=postsQS(); fetch('/api/export/posts.csv?'+qs,{headers:{Authorization:'Bearer '+S.token}}).then(r=>r.blob()).then(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='threads_posts.csv';a.click();}); }
+async function loadPosts(page){
+  S.page=page; const qs=postsQS(); qs.set('page',page); qs.set('page_size',20);
+  const d=await GET('/api/posts?'+qs);
+  const rows=d.items.map(p=>`
+    <tr style="cursor:pointer" onclick="openPost(${p.id})">
+      <td><div class="row" style="flex-wrap:nowrap">${avatar(p.author_username)}<div><b>@${esc(p.author_username||'—')}</b><div class="muted small">${fmtD(p.taken_at)}</div></div></div></td>
+      <td style="max-width:380px"><div class="post-text">${esc((p.text||'').slice(0,160))}${(p.text||'').length>160?'…':''}</div>
+        <div style="margin-top:4px">${(p.modes||[]).map(modeChip).join('')}${p.topic_name?`<span class="chip acc">${esc(p.topic_name)}</span>`:''}${p.comments_count?`<span class="chip">💬 ${p.comments_count}</span>`:''}</div></td>
+      <td><div class="row"><div class="relbar"><i style="width:${Math.round((p.relevance_score||0)*100)}%"></i></div><span class="small">${p.relevance_score!=null?p.relevance_score.toFixed(2):'—'}</span></div>
+        <div style="margin-top:4px">${sentChip(p.sentiment)}</div></td>
+      <td class="small">❤ ${fmtN(p.like_count)}<br>👁 ${fmtN(p.view_counts)}<br>💬 ${fmtN(p.direct_reply_count)}</td>
+      <td class="muted small">${ago(p.first_seen_at)}</td>
+    </tr>`).join('');
+  $('posts-list').innerHTML=`
+    <div class="card" style="padding:6px 12px">
+      <table><tr><th>Автор</th><th>Публикация</th><th>Оценка</th><th>Метрики</th><th>Найдено</th></tr>${rows||'<tr><td colspan=5 class="muted" style="padding:20px">Ничего не найдено — измените фильтры или запустите jobs</td></tr>'}</table>
+    </div>
+    <div class="pager">
+      <button class="ghost sm" ${page<=1?'disabled':''} onclick="loadPosts(${page-1})">←</button>
+      <span class="muted small">стр. ${page} из ${Math.max(1,Math.ceil(d.total/d.page_size))} · всего ${d.total}</span>
+      <button class="ghost sm" ${page>=Math.ceil(d.total/d.page_size)?'disabled':''} onclick="loadPosts(${page+1})">→</button>
+    </div>`;
+}
+
+/* ---- post detail modal ---- */
+async function openPost(id){
+  const p = await GET('/api/posts/'+id);
+  const snaps=p.snapshots||[];
+  const metrics=[['❤ лайки',p.like_count],['👁 просмотры',p.view_counts],['💬 ответы',p.direct_reply_count],['🔁 репосты',p.repost_count],['↻ reshare',p.reshare_count],['❝ цитаты',p.quote_count]]
+    .map(([l,v])=>`<div class="metric"><div class="v">${fmtN(v)}</div><div class="l">${l}</div></div>`).join('');
+  const evals=(p.evaluations||[]).map(e=>`
+    <div class="card" style="background:var(--panel2)">
+      <div class="spread"><b>${esc(e.topic_name||'тема #'+e.topic_id)}</b>
+        <span>${e.manual_override?'<span class="chip warn">ручная правка</span>':''}<span class="chip">${e.relevance_method||'—'}</span></span></div>
+      <div class="row" style="margin:8px 0"><div class="relbar" style="width:140px"><i style="width:${Math.round((e.relevance_score||0)*100)}%"></i></div>
+        <b>${e.relevance_score!=null?e.relevance_score.toFixed(2):'—'}</b> ${sentChip(e.sentiment)} <span class="muted small">${e.sentiment_score!=null?e.sentiment_score:''}</span></div>
+      <div class="muted small">${esc(e.relevance_reason||'')}</div>
+      ${e.sentiment_reason?`<div class="muted small">Тон: ${esc(e.sentiment_reason)}</div>`:''}
+      <details><summary>Исправить вручную</summary>
+        <div class="row" style="margin-top:8px">
+          <input id="ov-rel-${e.topic_id}" style="width:90px" placeholder="rel 0..1" value="${e.relevance_score??''}">
+          <select id="ov-sent-${e.topic_id}" style="width:140px"><option value="">тон…</option>${['positive','neutral','negative'].map(s=>`<option value="${s}" ${e.sentiment===s?'selected':''}>${s}</option>`).join('')}</select>
+          <input id="ov-reason-${e.topic_id}" placeholder="основание" style="flex:1;min-width:140px">
+          <button class="sm" onclick="saveLabels(${p.id},${e.topic_id})">Сохранить</button>
+        </div></details>
+    </div>`).join('');
+  const comments=(p.comments||[]).map(c=>`
+    <div class="comment"><div class="spread"><span><b>@${esc(c.author_username||'—')}</b> ${c.is_reply?`<span class="muted small">→ @${esc((c.reply_to_author||{}).username||'')}</span>`:''}</span>
+      <span class="muted small">${fmtD(c.taken_at)} · ❤ ${fmtN(c.like_count)} ${sentChip(c.sentiment)}</span></div>
+      <div class="post-text small">${esc(c.text||'')}</div></div>`).join('')||'<p class="muted small">Комментарии ещё не собраны (детальный запрос выполняется для релевантных постов).</p>';
+  const sources=(p.sources||[]).map(s=>`<span class="chip">${modeChip(s.mode)} ${s.account_username?'@'+esc(s.account_username):s.query?'«'+esc(s.query)+'»':s.parent_post_id?'от поста #'+s.parent_post_id:''}</span>`).join(' ');
+  const related=(p.related||[]).map(r=>`<div class="comment" style="cursor:pointer" onclick="openPost(${r.id})"><b>@${esc(r.author_username||'')}</b> <span class="muted small">rel ${r.relevance_score!=null?r.relevance_score.toFixed(2):'—'}</span><div class="small post-text">${esc((r.text||'').slice(0,140))}…</div></div>`).join('');
+  openModal(`
+    <div class="row" style="margin-bottom:10px">${avatar(p.author_username)}
+      <div><b>@${esc(p.author_username||'—')}</b> ${p.author&&p.author.is_verified?'<span class="chip acc">✓</span>':''}
+        <div class="muted small">${p.author?esc(p.author.full_name||'')+' · '+fmtN(p.author.follower_count)+' подписчиков · ':''}${fmtD(p.taken_at)} ${p.tag_header?`· 🏷 ${esc(p.tag_header.display_name||'')}`:''}</div></div>
+      <div style="margin-left:auto">${p.post_url?`<a href="${esc(p.post_url)}" target="_blank" rel="noopener">Открыть в Threads ↗</a>`:''}</div></div>
+    <div class="post-text" style="font-size:15px;margin:12px 0">${esc(p.text||'')}</div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">${metrics}</div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h3>Динамика лайков</h3>${spark(snaps.map(s=>s.like_count),'#e74c3c')}</div>
+      <div class="card"><h3>Динамика просмотров</h3>${spark(snaps.map(s=>s.view_counts),'#7c6cf0')}</div>
+    </div>
+    <h3 style="margin:14px 0 8px">Оценка по темам</h3>${evals||'<p class="muted">нет оценок</p>'}
+    <h3 style="margin:14px 0 8px">Комментарии (${(p.comments||[]).length})</h3>${comments}
+    ${related?`<h3 style="margin:14px 0 8px">Связанные публикации</h3>${related}`:''}
+    <h3 style="margin:14px 0 8px">Источники обнаружения</h3><div>${sources}</div>
+    <div class="muted small" style="margin-top:10px">first_seen: ${fmtD(p.first_seen_at)} · last_seen: ${fmtD(p.last_seen_at)} · detail: ${p.detail_fetched_at?fmtD(p.detail_fetched_at):'не запрошен'} · pk: ${esc(p.pk||'—')} · code: ${esc(p.code||'—')}</div>
+    <details><summary>Исходный JSON (raw)</summary><pre class="raw">${esc(JSON.stringify(p.raw_json,null,2))}</pre></details>
+  `);
+}
+async function saveLabels(postId, topicId){
+  try{
+    const rel=$('ov-rel-'+topicId).value, sent=$('ov-sent-'+topicId).value, reason=$('ov-reason-'+topicId).value;
+    const body={topic_id:topicId};
+    if(rel!=='') body.relevance_score=parseFloat(rel);
+    if(sent) body.sentiment=sent;
+    if(reason) body.reason=reason;
+    await PATCH(`/api/posts/${postId}/labels`,body);
+    toast('Оценка обновлена вручную'); openPost(postId);
+  }catch(e){toast(e.message,false)}
+}
+
+/* ================= topics ================= */
+async function renderTopics(){
+  const topics=await GET('/api/topics'); S.topics=topics;
+  if(isAdmin()) $('topbar-actions').innerHTML=`<button onclick="topicForm()">+ Новая тема</button>`;
+  $('view').innerHTML=topics.map(t=>`
+    <div class="card">
+      <div class="spread">
+        <div><b style="font-size:15px">${esc(t.name)}</b> ${t.active?'<span class="chip pos">активна</span>':'<span class="chip">выключена</span>'}
+          ${t.organization?`<span class="chip acc">${esc(t.organization)}</span>`:''}</div>
+        ${isAdmin()?`<div class="row">
+          <button class="sm ghost" onclick="topicFormById(${t.id})">Изменить</button>
+          <button class="sm danger" onclick="delTopic(${t.id})">Удалить</button></div>`:''}
+      </div>
+      <p class="muted small" style="margin:8px 0">${esc(t.description||'')}</p>
+      <div class="small">Ключевые: ${(t.keywords_any||[]).map(k=>`<span class="chip acc">${esc(k)}</span>`).join('')||'—'}
+        Стоп: ${(t.keywords_stop||[]).map(k=>`<span class="chip neg">${esc(k)}</span>`).join('')||'—'}
+        · порог: ${t.relevance_threshold??'общий'}</div>
+      <div style="margin-top:12px"><b class="small">Поисковые фразы</b>
+        ${(t.phrases||[]).map(ph=>`
+          <div class="row small" style="margin-top:6px">
+            <span style="min-width:200px">«${esc(ph.phrase)}»</span>
+            ${ph.origin==='llm'?'<span class="chip acc">LLM</span>':'<span class="chip">user</span>'}
+            <span class="muted">${ph.last_searched_at?'иск: '+ago(ph.last_searched_at):'ещё не искалась'}</span>
+            ${isAdmin()?`<label class="row" style="margin:0"><input type="checkbox" ${ph.active?'checked':''} onchange="togglePhrase(${ph.id},this.checked)"> активна</label>
+            <button class="sm danger" onclick="delPhrase(${ph.id})">✕</button>`:''}
+          </div>`).join('')||'<div class="muted small">нет фраз</div>'}
+        ${isAdmin()?`<div class="row" style="margin-top:10px">
+          <input id="ph-${t.id}" placeholder="новая фраза…" style="max-width:280px">
+          <button class="sm" onclick="addPhrase(${t.id})">Добавить</button>
+          <button class="sm ghost" title="Требуется настроенный LLM" onclick="genPhrases(${t.id})">✨ LLM-фразы</button></div>`:''}
+      </div>
+    </div>`).join('')||'<div class="card muted">Тем пока нет. Создайте первую — например, «Упоминания бренда».</div>';
+}
+function topicFormById(id){ topicForm(S.topics.find(x=>x.id===id)); }
+function topicForm(t){
+  t=t||{};
+  openModal(`<h3 style="margin-bottom:10px">${t.id?'Изменить тему':'Новая тема'}</h3>
+    <label>Название *</label><input id="t-name" value="${esc(t.name||'')}">
+    <label>Организация / бренд</label><input id="t-org" value="${esc(t.organization||'')}">
+    <label>Описание темы (критерии для LLM-оценки)</label><textarea id="t-desc" rows="4">${esc(t.description||'')}</textarea>
+    <label>Ключевые слова (через запятую, условие ИЛИ)</label><input id="t-kw" value="${esc((t.keywords_any||[]).join(', '))}">
+    <label>Стоп-слова (через запятую)</label><input id="t-stop" value="${esc((t.keywords_stop||[]).join(', '))}">
+    <label>Порог релевантности (0..1, пусто = общий)</label><input id="t-thr" value="${t.relevance_threshold??''}">
+    <label class="row"><input type="checkbox" id="t-active" ${t.active!==false?'checked':''}> активна</label>
+    <div style="margin-top:16px"><button onclick="saveTopic(${t.id||'null'})">Сохранить</button></div>`);
+}
+async function saveTopic(id){
+  const body={name:$('t-name').value,organization:$('t-org').value,description:$('t-desc').value,
+    keywords_any:$('t-kw').value.split(',').map(x=>x.trim()).filter(Boolean),
+    keywords_stop:$('t-stop').value.split(',').map(x=>x.trim()).filter(Boolean),
+    relevance_threshold:$('t-thr').value===''?null:parseFloat($('t-thr').value),
+    active:$('t-active').checked};
+  try{ if(id) await PATCH('/api/topics/'+id,body); else await POST('/api/topics',body);
+    closeModal(); toast('Тема сохранена'); showTab('topics'); }catch(e){toast(e.message,false)}
+}
+async function delTopic(id){ if(!confirm('Удалить тему? Собранные публикации останутся.'))return;
+  try{ await DEL('/api/topics/'+id); showTab('topics'); }catch(e){toast(e.message,false)} }
+async function addPhrase(tid){ const v=$('ph-'+tid).value.trim(); if(!v)return;
+  try{ await POST(`/api/topics/${tid}/phrases`,{phrase:v}); showTab('topics'); }catch(e){toast(e.message,false)} }
+async function togglePhrase(id,on){ try{ await PATCH('/api/phrases/'+id,{active:on}); }catch(e){toast(e.message,false)} }
+async function delPhrase(id){ try{ await DEL('/api/phrases/'+id); showTab('topics'); }catch(e){toast(e.message,false)} }
+async function genPhrases(tid){ try{ const r=await POST(`/api/topics/${tid}/phrases/generate`); toast('Добавлено фраз: '+r.length); showTab('topics'); }catch(e){toast(e.message,false)} }
+
+/* ================= accounts ================= */
+async function renderAccounts(){
+  const [accs,sugg]=await Promise.all([GET('/api/accounts'),GET('/api/suggestions')]);
+  const pending=sugg.filter(x=>x.status==='pending');
+  $('view').innerHTML=`
+  ${isAdmin()?`<div class="card"><h3>Добавить аккаунт в мониторинг</h3>
+    <div class="row"><input id="a-user" placeholder="username (без @)" style="max-width:240px">
+    <input id="a-note" placeholder="заметка" style="max-width:280px">
+    <button onclick="addAccount()">Добавить</button></div>
+    <details style="margin-top:10px"><summary>Найти пользователя в Threads (search/users, 1 credit)</summary>
+      <div class="row" style="margin-top:8px"><input id="su-q" placeholder="запрос…" style="max-width:260px">
+      <button class="ghost" onclick="searchUsers()">Искать</button></div><div id="su-res" style="margin-top:8px"></div>
+    </details></div>`:''}
+  ${pending.length?`<div class="card" style="border-color:rgba(124,108,240,.5)"><h3>💡 Предложения авторов (${pending.length})</h3>
+    <p class="muted small" style="margin-bottom:10px">Авторы релевантных публикаций из поиска и связанных постов. Подтвердите добавление в постоянный мониторинг.</p>
+    ${pending.map(x=>`<div class="spread" style="padding:7px 0;border-bottom:1px solid var(--border)">
+      <span>${avatar(x.username)} <b>@${esc(x.username)}</b> <span class="muted small">${esc(x.reason)}</span></span>
+      ${isAdmin()?`<span class="row"><button class="sm" onclick="suggApprove(${x.id})">В мониторинг</button>
+      <button class="sm danger" onclick="suggReject(${x.id})">Отклонить</button></span>`:''}</div>`).join('')}</div>`:''}
+  <div class="card" style="padding:6px 12px"><table>
+    <tr><th>Аккаунт</th><th>Профиль</th><th>Проверен</th><th>Статус</th>${isAdmin()?'<th></th>':''}</tr>
+    ${accs.map(a=>`<tr>
+      <td><div class="row" style="flex-wrap:nowrap">${avatar(a.username)}<div><b>@${esc(a.username)}</b>
+        <div class="muted small">${esc(a.note||'')}${a.added_via==='suggestion'?' · из предложений':''}</div></div></div></td>
+      <td class="small">${a.profile?`${esc(a.profile.full_name||'')} ${a.profile.is_verified?'<span class="chip acc">✓</span>':''}<br><span class="muted">${fmtN(a.profile.follower_count)} подписчиков</span>`:'<span class="muted">профиль не загружен</span>'}</td>
+      <td class="muted small">${a.last_checked_at?ago(a.last_checked_at):'—'}</td>
+      <td>${isAdmin()?`<label class="row" style="margin:0"><input type="checkbox" ${a.active?'checked':''} onchange="toggleAccount(${a.id},this.checked)"> ${a.active?'активен':'пауза'}</label>`:(a.active?'активен':'пауза')}</td>
+      ${isAdmin()?`<td><div class="row"><button class="sm ghost" onclick="checkAccount(${a.id})">▶ Проверить</button>
+        <button class="sm danger" onclick="delAccount(${a.id})">✕</button></div></td>`:''}
+    </tr>`).join('')||'<tr><td colspan=5 class="muted" style="padding:16px">Список пуст</td></tr>'}
+  </table></div>`;
+}
+async function addAccount(){ try{ await POST('/api/accounts',{username:$('a-user').value,note:$('a-note').value});
+  toast('Аккаунт добавлен, проверка запущена'); setTimeout(()=>showTab('accounts'),2000);}catch(e){toast(e.message,false)} }
+async function toggleAccount(id,on){ try{ await PATCH('/api/accounts/'+id,{active:on}); }catch(e){toast(e.message,false)} }
+async function delAccount(id){ if(!confirm('Убрать аккаунт из мониторинга?'))return;
+  try{ await DEL('/api/accounts/'+id); showTab('accounts'); }catch(e){toast(e.message,false)} }
+async function checkAccount(id){ try{ await POST(`/api/accounts/${id}/check`); toast('Проверка поставлена в очередь'); setTimeout(()=>showTab('accounts'),2500);}catch(e){toast(e.message,false)} }
+async function suggApprove(id){ try{ await POST(`/api/suggestions/${id}/approve`); toast('Автор добавлен в мониторинг'); showTab('accounts'); refreshBadges(); }catch(e){toast(e.message,false)} }
+async function suggReject(id){ try{ await POST(`/api/suggestions/${id}/reject`); showTab('accounts'); refreshBadges(); }catch(e){toast(e.message,false)} }
+async function searchUsers(){ const q=$('su-q').value.trim(); if(!q)return;
+  $('su-res').innerHTML='<span class="muted">Поиск…</span>';
+  try{ const users=await GET('/api/threads/users?q='+encodeURIComponent(q));
+    $('su-res').innerHTML=users.map(u=>`<div class="row" style="padding:5px 0">${avatar(u.username)}
+      <b>@${esc(u.username)}</b><span class="muted small">${esc(u.full_name||'')} · ${fmtN(u.follower_count)}</span>
+      <button class="sm ghost" onclick="$('a-user').value='${esc(u.username)}';addAccount()">+ В мониторинг</button></div>`).join('')||'<span class="muted">не найдено</span>';
+  }catch(e){$('su-res').innerHTML='';toast(e.message,false)} }
+
+/* ================= alerts ================= */
+async function renderAlerts(){
+  const [alerts,rules,topics]=await Promise.all([GET('/api/alerts'),GET('/api/rules'),GET('/api/topics')]);
+  const icons={relevant_post:'🎯',negative_sentiment:'⚠️',viral:'🚀'};
+  $('topbar-actions').innerHTML=`<button class="ghost sm" onclick="readAll()">Прочитать все</button>`;
+  $('view').innerHTML=`
+  <div class="card"><h3>Правила уведомлений</h3>
+    <table><tr><th>Тип</th><th>Тема</th><th>Порог</th><th>Вкл</th>${isAdmin()?'<th></th>':''}</tr>
+    ${rules.map(r=>`<tr><td>${icons[r.type]||''} ${{relevant_post:'релевантный пост',negative_sentiment:'негатив',viral:'виральность'}[r.type]||r.type}</td>
+      <td>${esc(r.topic_name||'все темы')}</td><td>${r.threshold}</td>
+      <td>${isAdmin()?`<input type="checkbox" ${r.enabled?'checked':''} onchange="toggleRule(${r.id},this.checked)">`:(r.enabled?'да':'нет')}</td>
+      ${isAdmin()?`<td><button class="sm danger" onclick="delRule(${r.id})">✕</button></td>`:''}</tr>`).join('')}</table>
+    ${isAdmin()?`<div class="row" style="margin-top:10px">
+      <select id="r-type" style="max-width:220px"><option value="relevant_post">релевантный пост (min score)</option><option value="negative_sentiment">негатив (min |score|)</option><option value="viral">виральность (min лайков)</option></select>
+      <select id="r-topic" style="max-width:200px"><option value="">все темы</option>${topics.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
+      <input id="r-thr" style="width:100px" placeholder="порог" value="0.6">
+      <button class="sm" onclick="addRule()">Добавить правило</button></div>`:''}
+    <p class="muted small" style="margin-top:8px">Каналы: интерфейс + Telegram (если задан в Настройках). Дедупликация: одно событие на пост×правило.</p>
+  </div>
+  <div class="card" style="padding:6px 12px"><table>
+    <tr><th></th><th>Событие</th><th>Когда</th><th>TG</th><th></th></tr>
+    ${alerts.map(a=>`<tr style="${a.read?'opacity:.55':''}">
+      <td>${icons[a.type]||'🔔'}</td>
+      <td><a href="#" onclick="openPost(${a.post_id});return false">${esc(a.message)}</a></td>
+      <td class="muted small">${ago(a.created_at)}</td>
+      <td>${a.telegram_sent?'✅':'—'}</td>
+      <td>${a.read?'':`<button class="sm ghost" onclick="readAlert(${a.id})">✓</button>`}</td></tr>`).join('')||'<tr><td colspan=5 class="muted" style="padding:16px">Алертов пока нет</td></tr>'}
+  </table></div>`;
+}
+async function readAlert(id){ try{ await POST(`/api/alerts/${id}/read`); showTab('alerts'); refreshBadges(); }catch(e){toast(e.message,false)} }
+async function readAll(){ try{ await POST('/api/alerts/read-all'); showTab('alerts'); refreshBadges(); }catch(e){toast(e.message,false)} }
+async function addRule(){ try{ await POST('/api/rules',{type:$('r-type').value,topic_id:$('r-topic').value||null,threshold:parseFloat($('r-thr').value||'0.6')}); showTab('alerts'); }catch(e){toast(e.message,false)} }
+async function toggleRule(id,on){ try{ await PATCH('/api/rules/'+id,{enabled:on}); }catch(e){toast(e.message,false)} }
+async function delRule(id){ try{ await DEL('/api/rules/'+id); showTab('alerts'); }catch(e){toast(e.message,false)} }
+
+/* ================= jobs & credits ================= */
+async function renderJobs(){
+  const [jobs,cr,reqs]=await Promise.all([GET('/api/jobs?limit=30'),GET('/api/credits/summary?days=14'),GET('/api/credits/requests?limit=20')]);
+  const tbl=(obj,head)=>`<table><tr><th>${head}</th><th>Credits</th></tr>${Object.entries(obj).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${fmtN(v)}</td></tr>`).join('')||'<tr><td colspan=2 class="muted">—</td></tr>'}</table>`;
+  $('view').innerHTML=`
+  ${isAdmin()?`<div class="card"><div class="row"><b>Запустить сейчас:</b>
+    <button class="sm" onclick="runJob('monitor')">Мониторинг аккаунтов</button>
+    <button class="sm" onclick="runJob('search')">Поиск по фразам</button>
+    <button class="sm" onclick="runJob('expand')">Детали + связанные</button>
+    <button class="sm" onclick="runJob('metrics')">Обновить метрики</button></div></div>`:''}
+  <div class="grid g4">
+    <div class="stat"><div class="l">Credits за 14 дней</div><div class="v">${fmtN(cr.total)}</div></div>
+    <div class="stat"><div class="l">Остаток у провайдера</div><div class="v">${fmtN(cr.credits_remaining)}</div></div>
+    <div class="stat"><div class="l">Лимит на job</div><div class="v">${fmtN(cr.job_limit)}</div></div>
+    <div class="stat"><div class="l">Дневной лимит</div><div class="v">${fmtN(cr.daily_limit)}</div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Расход по дням</h3>${bars(cr.by_day)}</div>
+  <div class="grid g3">
+    <div class="card"><h3>По endpoint</h3>${tbl(cr.by_endpoint,'Endpoint')}</div>
+    <div class="card"><h3>По аккаунту</h3>${tbl(cr.by_account,'Аккаунт')}</div>
+    <div class="card"><h3>По теме</h3>${tbl(cr.by_topic,'Тема')}</div>
+  </div>
+  <div class="card" style="padding:6px 12px"><h3 style="padding:10px">История jobs</h3><table>
+    <tr><th>#</th><th>Тип</th><th>Статус</th><th>Найдено</th><th>Новых</th><th>Релев.</th><th>Credits</th><th>Старт</th><th>Лог</th></tr>
+    ${jobs.map(j=>`<tr><td>${j.id}</td><td>${j.type}${j.params&&j.params.username?'<div class="muted small">@'+esc(j.params.username)+'</div>':''}</td>
+      <td>${jobStatus(j)}</td><td>${j.items_fetched}</td><td>${j.items_new}</td><td>${j.items_relevant}</td><td>${j.credits_used}</td>
+      <td class="muted small">${fmtD(j.started_at)}</td>
+      <td>${j.log?`<details><summary>лог</summary><pre class="raw">${esc(j.log)}</pre></details>`:''}${j.error?`<div class="chip neg">${esc(j.error.slice(0,80))}</div>`:''}</td></tr>`).join('')}
+  </table></div>
+  <div class="card" style="padding:6px 12px"><h3 style="padding:10px">Последние запросы к API</h3><table>
+    <tr><th>Endpoint</th><th>Параметры</th><th>OK</th><th>Credits</th><th>ms</th><th>Job</th><th>Когда</th></tr>
+    ${reqs.map(r=>`<tr><td class="small">${esc(r.endpoint)}</td><td class="small muted">${esc(JSON.stringify(r.params))}</td>
+      <td>${r.ok?'✅':'❌'}</td><td>${r.credits_charged}</td><td>${r.duration_ms??'—'}</td><td>${r.job_id??'—'}</td>
+      <td class="muted small">${ago(r.created_at)}</td></tr>`).join('')}
+  </table></div>`;
+}
+
+/* ================= lexicon ================= */
+async function renderLexicon(){
+  const words=await GET('/api/lexicon');
+  const col=(pol,title,cls)=>`<div class="card"><h3>${title} (${words.filter(w=>w.polarity===pol).length})</h3>
+    <div>${words.filter(w=>w.polarity===pol).map(w=>`<span class="chip ${cls}">${esc(w.word)}${w.weight!==1?' ×'+w.weight:''}${isAdmin()?` <a href="#" onclick="delWord(${w.id});return false" style="color:inherit">×</a>`:''}</span>`).join('')}</div></div>`;
+  $('view').innerHTML=`
+  ${isAdmin()?`<div class="card"><h3>Добавить слово или фразу</h3><div class="row">
+    <input id="lw-word" placeholder="слово или «фраза целиком»" style="max-width:280px">
+    <select id="lw-pol" style="max-width:160px"><option value="pos">позитивное</option><option value="neg">негативное</option></select>
+    <input id="lw-weight" style="width:90px" value="1.0" title="вес">
+    <button onclick="addWord()">Добавить</button></div>
+    <p class="muted small" style="margin-top:8px">Словарь используется эвристической оценкой тональности (и как fallback при недоступности LLM). Отрицания («не …») инвертируют полярность.</p></div>`:''}
+  <div class="grid g2">${col('pos','Позитивные','pos')}${col('neg','Негативные','neg')}</div>`;
+}
+async function addWord(){ try{ await POST('/api/lexicon',{word:$('lw-word').value,polarity:$('lw-pol').value,weight:parseFloat($('lw-weight').value||'1')}); showTab('lexicon'); }catch(e){toast(e.message,false)} }
+async function delWord(id){ try{ await DEL('/api/lexicon/'+id); showTab('lexicon'); }catch(e){toast(e.message,false)} }
+
+/* ================= settings ================= */
+async function renderSettings(){
+  if(!isAdmin()){ $('view').innerHTML='<div class="card muted">Настройки доступны только администратору.</div>'; return; }
+  const st=await GET('/api/settings');
+  const num=(k,label,step='1')=>`<div><label>${label}</label><input id="s-${k}" type="number" step="${step}" value="${st[k]??''}"></div>`;
+  const txt=(k,label,ph='')=>`<div><label>${label}</label><input id="s-${k}" value="${st[k]==='***'?'':esc(st[k]??'')}" placeholder="${st[k]==='***'?'•••••• (задано)':ph}"></div>`;
+  const sec=(k,label,ph='')=>`<div><label>${label}</label><input id="s-${k}" type="password" value="" placeholder="${st[k]==='***'?'•••••• (задано — не изменится)':ph}"></div>`;
+  const chk=(k,label)=>`<label class="row" style="margin:10px 0"><input type="checkbox" id="s-${k}" ${st[k]?'checked':''}> ${label}</label>`;
+  $('view').innerHTML=`
+  <div class="card"><h3>Источник данных</h3>
+    <label>Режим адаптера</label>
+    <select id="s-adapter_mode"><option value="mock" ${st.adapter_mode==='mock'?'selected':''}>mock — демо-данные (без ключа)</option><option value="live" ${st.adapter_mode==='live'?'selected':''}>live — ScrapeCreators API</option></select>
+    ${sec('scrapecreators_api_key','ScrapeCreators API key (x-api-key)')}
+    ${txt('scrapecreators_base_url','Base URL','https://api.scrapecreators.com')}
+    <p class="muted small" style="margin-top:8px">Ключ получается на scrapecreators.com. В live-режиме каждый запрос списывает credits реального аккаунта.</p></div>
+  <div class="card"><h3>Расписание и лимиты</h3>
+    ${chk('scheduler_enabled','Планировщик включён')}
+    <div class="grid g3">
+      ${num('monitor_interval_sec','Мониторинг аккаунтов, сек')}
+      ${num('search_interval_sec','Поиск по фразам, сек')}
+      ${num('expand_interval_sec','Детали/связанные, сек')}
+      ${num('metrics_interval_sec','Обновление метрик, сек')}
+      ${num('profile_refresh_hours','Обновление профилей, часов')}
+      ${num('search_max_age_days','Свежесть поиска, дней (0 = без фильтра)')}
+      ${num('max_related_per_post','Макс. связанных на пост')}
+      ${num('job_credit_limit','Лимит credits на job')}
+      ${num('daily_credit_limit','Дневной лимит credits')}
+    </div></div>
+  <div class="card"><h3>Оценка релевантности и тональности</h3>
+    ${num('relevance_threshold','Общий порог релевантности (0..1)','0.05')}
+    ${chk('comment_sentiment_enabled','Оценивать тональность комментариев')}
+    <h3 style="margin-top:16px">LLM (OpenAI-совместимый API)</h3>
+    ${chk('llm_enabled','Использовать LLM для оценки')}
+    ${txt('llm_base_url','Base URL','https://api.openai.com/v1')}
+    ${sec('llm_api_key','API key')}
+    ${txt('llm_model','Модель','gpt-4o-mini')}
+    ${chk('llm_generate_phrases','Разрешить LLM-генерацию поисковых фраз')}
+    <p class="muted small">Без LLM работает эвристический движок: ключевые слова + словарь тональности. При ошибке LLM — автоматический fallback на эвристику.</p></div>
+  <div class="card"><h3>Telegram-алерты (опционально)</h3>
+    ${sec('telegram_bot_token','Bot token')}
+    ${txt('telegram_chat_id','Chat ID')}
+    <p class="muted small">Алерты дублируются в Telegram при заданных token и chat_id. В интерфейсе алерты работают всегда.</p></div>
+  <div class="row"><button onclick="saveSettings()">💾 Сохранить настройки</button></div>
+  <div class="card" style="margin-top:16px"><h3>Смена пароля (${esc(S.user.username)})</h3>
+    <div class="row"><input id="pw-new" type="password" placeholder="новый пароль (мин. 6 символов)" style="max-width:280px">
+    <button class="ghost" onclick="changePw()">Сменить</button></div></div>`;
+}
+async function saveSettings(){
+  const keys=['adapter_mode','scrapecreators_base_url','monitor_interval_sec','search_interval_sec','expand_interval_sec','metrics_interval_sec','profile_refresh_hours','search_max_age_days','max_related_per_post','job_credit_limit','daily_credit_limit','relevance_threshold','llm_base_url','llm_model','telegram_chat_id'];
+  const bools=['scheduler_enabled','comment_sentiment_enabled','llm_enabled','llm_generate_phrases'];
+  const secrets=['scrapecreators_api_key','llm_api_key','telegram_bot_token'];
+  const body={};
+  for(const k of keys){ const el=$('s-'+k); if(el) body[k]=el.value; }
+  for(const k of bools){ const el=$('s-'+k); if(el) body[k]=el.checked; }
+  for(const k of secrets){ const el=$('s-'+k); if(el&&el.value) body[k]=el.value; }
+  try{ await PUT('/api/settings',body); toast('Настройки сохранены'); refreshBadges(); showTab('settings'); }catch(e){toast(e.message,false)}
+}
+async function changePw(){ try{ await POST('/api/me/password',{password:$('pw-new').value}); toast('Пароль изменён'); }catch(e){toast(e.message,false)} }
+
+/* ================= boot ================= */
+boot();
+</script>
+</body>
+</html>
