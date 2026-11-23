@@ -26,7 +26,7 @@ def main() -> None:
             # на некоторых системах pip требует --break-system-packages (PEP 668)
             subprocess.check_call([sys.executable, "-m", "pip", "install",
                                    "--break-system-packages", "-r", "requirements.txt"])
-    port = os.environ.get("PORT", "8000")
+    port = os.environ.get("PORT", "7080")
     print(f"[start] Threads Monitor → http://localhost:{port}  (admin / admin123)")
     subprocess.call([sys.executable, "-m", "uvicorn", "app.api:app",
                      "--host", "0.0.0.0", "--port", port])
